@@ -1,0 +1,50 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak ZIP EL CHESS 83 jika ada
+        run: |
+          for z in ELCHESS83*.zip; do [ -f "$z" ] && unzip -o -q "$z"; done || true
+
+      - name: Cari proyek
+        id: loc
+        run: |
+          f=$(find . -maxdepth 3 -name settings.gradle.kts | head -n 1)
+          if [ -z "$f" ]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "Proyek belum ada. Upload ZIP proyek ke repo."
+          else
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "dir=$(dirname "$f")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.loc.outputs.found == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.loc.outputs.found == 'true'
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK (debug dan release)
+        if: steps.loc.outputs.found == 'true'
+        working-directory: ${{ steps.loc.outputs.dir }}
+        run: gradle :app:assembleDebug :app:assembleRelease --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        if: steps.loc.outputs.found == 'true'
+        with:
+          name: EL-CHESS-83-apk
+          path: |
+            ${{ steps.loc.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+            ${{ steps.loc.outputs.dir }}/app/build/outputs/apk/release/app-release.apk
